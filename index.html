@@ -1,11 +1,160 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="uz">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Foyda / zarar 2</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f1f5f9;
+      color: #0f172a;
+      font-family: Arial, sans-serif;
+    }
+    main { width: min(700px, calc(100% - 32px)); margin: 48px auto; }
+    h1 { margin: 0 0 8px; font-size: 28px; }
+    .panel {
+      margin-bottom: 20px;
+      padding: 22px;
+      border-radius: 14px;
+      background: white;
+      box-shadow: 0 2px 8px #0f172a0d;
+    }
+    form { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 12px; }
+    label { display: grid; gap: 8px; font-size: 14px; font-weight: 700; }
+    input, button {
+      min-height: 44px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font: inherit;
+    }
+    button {
+      border: 0;
+      background: #059669;
+      color: white;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: #047857; }
+    .panel h2 { margin: 0 0 18px; font-size: 18px; }
+    .positive { color: #047857; }
+    .negative { color: #dc2626; }
+    .reports { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .report-card { padding: 18px; border-radius: 10px; background: #f0fdf4; }
+    .report-card.loss { background: #fef2f2; }
+    .report-card h3 { margin: 0 0 12px; font-size: 15px; }
+    .report-label { margin: 0 0 6px; color: #64748b; font-size: 13px; }
+    .report-value { margin: 0; font-size: 25px; font-weight: 800; }
+    @media (max-width: 600px) {
+      main { margin: 28px auto; }
+      form, .reports { grid-template-columns: 1fr; }
+      button { width: 100%; }
+    }
+  </style>
 </head>
 <body>
-    <h1>Foyda zarar 2</h1>
+  <main>
+    <h1>Foyda / zarar</h1>
+
+    <section class="panel">
+      <form id="entryForm">
+        <label for="soldPrice">Sotilgan narx (so‘m)
+          <input id="soldPrice" type="number" min="0" step="1" placeholder="Masalan: 100000" required>
+        </label>
+        <label for="incomingPrice">Kirib kelgan narx (so‘m)
+          <input id="incomingPrice" type="number" min="0" step="1" placeholder="Masalan: 80000" required>
+        </label>
+        <button type="submit">Saqlash</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>Foyda / zarar hisoboti</h2>
+      <div class="reports">
+        <div class="report-card" id="dayCard">
+          <h3>Bugun</h3>
+          <p class="report-label" id="dayLabel">Foyda</p>
+          <p class="report-value positive" id="dayResult">0 so‘m</p>
+        </div>
+        <div class="report-card" id="monthCard">
+          <h3>Shu oy</h3>
+          <p class="report-label" id="monthLabel">Foyda</p>
+          <p class="report-value positive" id="monthResult">0 so‘m</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const storageKey = 'profitLossRecords';
+    const records = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    if (!Array.isArray(records)) {
+      throw new Error('Saqlangan hisob ma’lumotlari noto‘g‘ri formatda.');
+    }
+
+    const formatMoney = value => new Intl.NumberFormat('uz-UZ').format(Math.round(value)) + ' so‘m';
+
+    function localDateKey(date) {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return year + '-' + month + '-' + day;
+    }
+
+    function totalsFor(matches) {
+      return records.reduce((total, record) => {
+        if (!record.date || !matches(record.date)) return total;
+        const profit = Number.isFinite(Number(record.profit))
+          ? Number(record.profit)
+          : Number(record.soldPrice) - Number(record.incomingPrice);
+        return total + (Number.isFinite(profit) ? profit : 0);
+      }, 0);
+    }
+
+    function showResult(prefix, result) {
+      const label = document.getElementById(prefix + 'Label');
+      const value = document.getElementById(prefix + 'Result');
+      const card = document.getElementById(prefix + 'Card');
+      label.textContent = result < 0 ? 'Zarar' : result > 0 ? 'Foyda' : 'Foyda ham, zarar ham yo‘q';
+      value.textContent = formatMoney(Math.abs(result));
+      value.className = 'report-value ' + (result < 0 ? 'negative' : 'positive');
+      card.className = 'report-card' + (result < 0 ? ' loss' : '');
+    }
+
+    function render() {
+      const today = localDateKey(new Date());
+      const month = today.slice(0, 7);
+      showResult('day', totalsFor(date => date === today));
+      showResult('month', totalsFor(date => date.slice(0, 7) === month));
+    }
+
+    document.getElementById('entryForm').addEventListener('submit', event => {
+      event.preventDefault();
+      const soldPrice = Number(document.getElementById('soldPrice').value);
+      const incomingPrice = Number(document.getElementById('incomingPrice').value);
+      if (!Number.isFinite(soldPrice) || !Number.isFinite(incomingPrice) || soldPrice < 0 || incomingPrice < 0) {
+        document.getElementById('soldPrice').setCustomValidity('Narxlarni to‘g‘ri kiriting.');
+        document.getElementById('soldPrice').reportValidity();
+        return;
+      }
+
+      records.push({
+        soldPrice,
+        incomingPrice,
+        profit: soldPrice - incomingPrice,
+        date: localDateKey(new Date())
+      });
+      localStorage.setItem(storageKey, JSON.stringify(records));
+      event.target.reset();
+      render();
+    });
+
+    ['soldPrice', 'incomingPrice'].forEach(id => {
+      document.getElementById(id).addEventListener('input', event => event.target.setCustomValidity(''));
+    });
+    render();
+  </script>
 </body>
 </html>
